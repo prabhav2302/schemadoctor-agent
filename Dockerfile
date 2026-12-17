@@ -17,7 +17,10 @@ RUN uv sync --frozen --no-dev --no-install-project
 
 COPY schemadoctor ./schemadoctor
 COPY data ./data
-COPY server.py ./
+COPY server.py README.md LICENSE ./
+
+# Install the project itself (editable) so `schemadoctor` resolves everywhere.
+RUN uv sync --frozen --no-dev
 
 # Bake the synthetic database into the image (it is fictional demo data).
 RUN uv run --no-dev python -m data.seed_toy_db

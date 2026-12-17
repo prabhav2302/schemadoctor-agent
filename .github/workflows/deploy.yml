@@ -1,0 +1,45 @@
+name: Deploy to Cloud Run
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "schemadoctor/**"
+      - "data/**"
+      - "Dockerfile"
+      - "pyproject.toml"
+      - "uv.lock"
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    if: vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''
+    env:
+      PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      REGION: ${{ vars.GCP_REGION || 'us-central1' }}
+      SERVICE: schemadoctor-agent
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_CI_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Build image with Cloud Build
+        run: >-
+          gcloud builds submit --project "$PROJECT_ID"
+          --tag "$REGION-docker.pkg.dev/$PROJECT_ID/schemadoctor/$SERVICE:${{ github.sha }}"
+      - name: Deploy (secrets injected from Secret Manager, no keys in CI)
+        run: >-
+          gcloud run deploy "$SERVICE" --project "$PROJECT_ID" --region "$REGION"
+          --image "$REGION-docker.pkg.dev/$PROJECT_ID/schemadoctor/$SERVICE:${{ github.sha }}"
+          --service-account "schemadoctor-runtime@$PROJECT_ID.iam.gserviceaccount.com"
+          --set-env-vars "GOOGLE_GENAI_USE_VERTEXAI=true,GOOGLE_CLOUD_PROJECT=$PROJECT_ID,GOOGLE_CLOUD_LOCATION=global,SCHEMADOCTOR_TRACE_TO_CLOUD=true"
+          --set-secrets "SCHEMADOCTOR_SESSION_DB_URL=schemadoctor-session-db-url:latest"
+          --add-cloudsql-instances "$PROJECT_ID:$REGION:schemadoctor-sessions"
+          --no-allow-unauthenticated

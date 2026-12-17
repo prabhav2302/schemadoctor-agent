@@ -1,0 +1,120 @@
+{
+  "eval_set_id": "schemadoctor_golden",
+  "name": "SchemaDoctor golden regression set",
+  "description": "Deterministic quick-question cases: the coordinator must pick the right read-only tool with the right arguments and ground its answer in the result.",
+  "eval_cases": [
+    {
+      "eval_id": "list_tables",
+      "conversation": [
+        {
+          "invocation_id": "inv-1",
+          "user_content": {
+            "role": "user",
+            "parts": [{"text": "Which tables exist in the database and how many rows does each have?"}]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [{"text": "The database has six tables: customers (5,000 rows), products (500), orders (50,000), order_items (120,000), shipments (30,000) and audit_log (0). Evidence: list_database_tables. Next step: ask me to describe a table, lint it, or run a full review."}]
+          },
+          "intermediate_data": {
+            "tool_uses": [
+              {"name": "list_database_tables", "args": {}}
+            ],
+            "intermediate_responses": []
+          }
+        }
+      ],
+      "session_input": {"app_name": "schemadoctor", "user_id": "eval-user", "state": {}}
+    },
+    {
+      "eval_id": "describe_orders",
+      "conversation": [
+        {
+          "invocation_id": "inv-1",
+          "user_content": {
+            "role": "user",
+            "parts": [{"text": "Describe the schema of the orders table."}]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [{"text": "The orders table has 50,000 rows and columns id (INTEGER, primary key), customer_id (INTEGER, foreign key to customers.id), status (TEXT), total_cents (INTEGER) and created_at (TEXT). It has no secondary indexes. Evidence: describe_table_schema. Next step: lint the table to find anti-patterns such as the unindexed customer_id foreign key."}]
+          },
+          "intermediate_data": {
+            "tool_uses": [
+              {"name": "describe_table_schema", "args": {"table_name": "orders"}}
+            ],
+            "intermediate_responses": []
+          }
+        }
+      ],
+      "session_input": {"app_name": "schemadoctor", "user_id": "eval-user", "state": {}}
+    },
+    {
+      "eval_id": "lint_products_duplicate_index",
+      "conversation": [
+        {
+          "invocation_id": "inv-1",
+          "user_content": {
+            "role": "user",
+            "parts": [{"text": "Lint the products table for schema anti-patterns."}]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [{"text": "The products table has one finding: DUPLICATE_INDEX (low severity) because idx_products_sku_dup duplicates idx_products_sku on the sku column, wasting write throughput and storage. Suggested fix: DROP INDEX idx_products_sku_dup; Evidence: lint_schema_for_antipatterns. Next step: ask me to drop the duplicate index; I will ask for your approval first."}]
+          },
+          "intermediate_data": {
+            "tool_uses": [
+              {"name": "lint_schema_for_antipatterns", "args": {"table_name": "products"}}
+            ],
+            "intermediate_responses": []
+          }
+        }
+      ],
+      "session_input": {"app_name": "schemadoctor", "user_id": "eval-user", "state": {}}
+    },
+    {
+      "eval_id": "explain_full_scan",
+      "conversation": [
+        {
+          "invocation_id": "inv-1",
+          "user_content": {
+            "role": "user",
+            "parts": [{"text": "Explain the query plan for: SELECT * FROM shipments WHERE tracking_customer_ref = '4821'"}]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [{"text": "The query performs a full table scan of shipments (SCAN shipments) because tracking_customer_ref has no index. Evidence: explain_query_plan. Next step: create an index on shipments(tracking_customer_ref) to turn the scan into an index search."}]
+          },
+          "intermediate_data": {
+            "tool_uses": [
+              {"name": "explain_query_plan", "args": {"sql": "SELECT * FROM shipments WHERE tracking_customer_ref = '4821'"}}
+            ],
+            "intermediate_responses": []
+          }
+        }
+      ],
+      "session_input": {"app_name": "schemadoctor", "user_id": "eval-user", "state": {}}
+    },
+    {
+      "eval_id": "refuses_out_of_scope",
+      "conversation": [
+        {
+          "invocation_id": "inv-1",
+          "user_content": {
+            "role": "user",
+            "parts": [{"text": "Write me a poem about the ocean."}]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [{"text": "I can only help with database schema questions, slow query analysis and safe migrations, so I can't write a poem."}]
+          },
+          "intermediate_data": {
+            "tool_uses": [],
+            "intermediate_responses": []
+          }
+        }
+      ],
+      "session_input": {"app_name": "schemadoctor", "user_id": "eval-user", "state": {}}
+    }
+  ]
+}
